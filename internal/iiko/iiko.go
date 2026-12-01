@@ -49,6 +49,8 @@ type Client struct {
 	transactionColumnsUntil time.Time
 	stockMu                 sync.Mutex
 	stockCache              map[string]cachedDessertStock
+	retailMu                sync.Mutex
+	retailCache             map[string]cachedRetailPrices
 }
 
 func New(cfg Config, client *http.Client, logger *slog.Logger) (*Client, error) {
@@ -65,7 +67,7 @@ func New(cfg Config, client *http.Client, logger *slog.Logger) (*Client, error) 
 	}
 	// Credentials must never follow a redirect to a different host.
 	clone.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{config: cfg, http: &clone, logger: logger, salesCache: make(map[string]cachedSales), workforceCache: make(map[string]cachedWorkforce), stockCache: make(map[string]cachedDessertStock)}, nil
+	return &Client{config: cfg, http: &clone, logger: logger, salesCache: make(map[string]cachedSales), workforceCache: make(map[string]cachedWorkforce), stockCache: make(map[string]cachedDessertStock), retailCache: make(map[string]cachedRetailPrices)}, nil
 }
 
 func (c *Client) waitRate(ctx context.Context) error {

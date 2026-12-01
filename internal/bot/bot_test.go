@@ -21,11 +21,13 @@ type message struct {
 	keyboard telegram.Keyboard
 }
 type messenger struct {
-	sent      []message
-	answers   []string
-	documents [][]byte
-	updates   []telegram.Update
-	cancel    context.CancelFunc
+	failSendAt int
+	sendErr    error
+	sent       []message
+	answers    []string
+	documents  [][]byte
+	updates    []telegram.Update
+	cancel     context.CancelFunc
 }
 
 func (m *messenger) Updates(context.Context, int64) ([]telegram.Update, error) {
@@ -41,6 +43,9 @@ func (m *messenger) Updates(context.Context, int64) ([]telegram.Update, error) {
 }
 func (m *messenger) Send(_ context.Context, _ int64, text string, k telegram.Keyboard) error {
 	m.sent = append(m.sent, message{text, k})
+	if m.failSendAt == len(m.sent) {
+		return m.sendErr
+	}
 	return nil
 }
 func (m *messenger) Document(_ context.Context, _ int64, _ string, data []byte) error {
@@ -158,13 +163,14 @@ var _ = Describe("Authorized business navigation", func() {
 			Expect(b.Handle(context.Background(), callback(12, action))).To(Succeed())
 		}
 		Expect(d.attendanceCalls).To(Equal(1))
-		Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("не подтверждают закрытие личной смены"))
+		Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("Явок за период не найдено"))
+		Expect(m.sent[len(m.sent)-1].text).NotTo(ContainSubstring("не подтверждают"))
 		Expect(d.calls).To(BeZero())
 	})
 	It("explains missing intraday capability without inventing shift totals", func() {
 		d.err = iiko.ErrUnsupportedInterval
 		Expect(b.Handle(context.Background(), callback(12, "cmp:shifts"))).To(Succeed())
-		Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("Они не получены"))
+		Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("Интервалы личных смен недоступны"))
 		Expect(m.sent[len(m.sent)-1].text).NotTo(ContainSubstring("0 ₽"))
 	})
 	It("keeps API error text out of user-facing diagnostics", func() {

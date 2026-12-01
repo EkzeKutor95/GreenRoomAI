@@ -209,7 +209,7 @@ func run(logger *slog.Logger) (result error) {
 	if err != nil {
 		return err
 	}
-	options := []bot.Option{bot.WithCursor(store), bot.WithDiagnostics(scheduler.Diagnostics), bot.WithSalesWorkforce(api), bot.WithDessertStock(api)}
+	options := []bot.Option{bot.WithCursor(store), bot.WithDiagnostics(scheduler.Diagnostics), bot.WithSalesWorkforce(api), bot.WithDessertStock(api), bot.WithRetailPrices(api)}
 	if cfg.OpenAIKey != "" {
 		ai, err := assistant.New(assistant.Config{Key: cfg.OpenAIKey, Model: cfg.OpenAIModel, VisionModel: cfg.OpenAIVisionModel, Location: cfg.Location, DessertRules: rules}, httpClient, api)
 		if err != nil {

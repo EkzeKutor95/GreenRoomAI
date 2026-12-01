@@ -2,10 +2,13 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"greenroom-ai/internal/analytics"
+	"greenroom-ai/internal/iiko"
 	"greenroom-ai/internal/telegram"
 )
 
@@ -23,6 +26,20 @@ func WithDessertStock(source DessertStockSource) Option {
 	}
 }
 
+type RetailPriceSource interface {
+	RetailPrices(context.Context, string, []string) (analytics.RetailPriceList, error)
+}
+
+func WithRetailPrices(source RetailPriceSource) Option {
+	return func(b *Bot) error {
+		if source == nil {
+			return ErrConfig
+		}
+		b.retailPrices = source
+		return nil
+	}
+}
+
 func dessertMenuKeyboard() telegram.Keyboard {
 	return telegram.Keyboard{{{Text: "Проданные", Data: "desserts:sales"}}, {{Text: "Произведённые", Data: "desserts:production"}}, {{Text: "Списанные", Data: "desserts:writeoff"}}, {{Text: "← Главное меню", Data: "home"}}}
 }
@@ -34,7 +51,7 @@ func (b *Bot) dessertsHome(ctx context.Context, id int64, s *session) error {
 	s.dessertStock = nil
 	s.workforce = nil
 	s.clearDirectory()
-	return b.messenger.Send(ctx, id, "Десерты\nВыберите продажи, производство или списание. Производство и списание определяются по складским проводкам iiko и не вычисляются из продаж.", dessertMenuKeyboard())
+	return b.messenger.Send(ctx, id, "Десерты", dessertMenuKeyboard())
 }
 func (b *Bot) dessertPeriods(ctx context.Context, id int64, s *session, section string) error {
 	if section != "desserts" {
@@ -83,41 +100,84 @@ func (b *Bot) dessertStockPeriod(ctx context.Context, id int64, s *session, p an
 		return fmt.Errorf("aggregate dessert stock: %w", err)
 	}
 	s.dessertStock = &report
-	return b.dessertStockPage(ctx, id, s, 0)
+	return b.sendDessertStock(ctx, id, s)
 }
-func (b *Bot) dessertStockPage(ctx context.Context, id int64, s *session, page int) error {
+func (b *Bot) sendDessertStock(ctx context.Context, id int64, s *session) error {
 	kind, ok := dessertStockKind(s.section)
 	if !ok || s.dessertStock == nil || s.dessertStock.Kind != kind {
 		return ErrSelection
 	}
 	report := s.dessertStock
-	start, end, err := pageBounds(len(report.Items), page)
+	priceTime := time.Now().In(b.cfg.Location)
+	date := priceTime.Format("2006-01-02")
+	var prices *analytics.RetailPriceList
+	priceIssue := "цены не подключены"
+	if len(report.Items) > 0 && b.retailPrices != nil {
+		ids := make([]string, 0, len(report.Items))
+		for _, item := range report.Items {
+			ids = append(ids, item.ProductID)
+		}
+		list, err := b.retailPrices.RetailPrices(ctx, date, ids)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			b.logger.Warn("dessert retail price lookup failed", "error", err)
+			priceIssue = "цены iiko недоступны"
+			var apiError *iiko.APIError
+			if errors.As(err, &apiError) && apiError.Status != 0 {
+				priceIssue = fmt.Sprintf("iiko HTTP %d", apiError.Status)
+			}
+		} else {
+			if list.Date != date {
+				return fmt.Errorf("retail price scope: %w", iiko.ErrInvalidResponse)
+			}
+			prices = &list
+		}
+	}
+	valuation, err := analytics.ValueDessertStock(*report, prices)
 	if err != nil {
-		return err
+		return fmt.Errorf("value dessert stock: %w", err)
 	}
-	title, source := "Произведённые десерты", "Приход готовых десертов по проводкам актов приготовления. Расход ингредиентов не включён."
+	if prices != nil && valuation.UnpricedItems > 0 {
+		b.logger.Warn("dessert valuation has unpriced items", "date", date, "kind", kind, "unpriced_items", valuation.UnpricedItems)
+	}
+	title, quantityCaption := "Произведённые десерты", "Всего произведено"
 	if kind == analytics.DessertWrittenOff {
-		title = "Списанные десерты"
-		source = "По проводкам актов списания. Расход при продаже не включён."
-	}
-	pages := 1
-	if len(report.Items) > 0 {
-		pages = (len(report.Items)-1)/menuPageSize + 1
+		title, quantityCaption = "Списанные десерты", "Всего списано"
 	}
 	var text strings.Builder
-	fmt.Fprintf(&text, "%s\nПериод: %s\nПо учётной дате складских проводок.\n%s\nСтраница %d/%d\n", title, periodDates(report.Period), source, page+1, pages)
-	if len(report.Items) == 0 {
-		text.WriteString("\nОпераций с десертами за выбранный период не найдено.")
+	fmt.Fprintf(&text, "%s\n%s\n", title, periodDates(report.Period))
+	if len(valuation.Items) == 0 {
+		text.WriteString("\nОпераций с десертами не найдено.\n")
 	}
-	for index := start; index < end; index++ {
-		item := report.Items[index]
-		fmt.Fprintf(&text, "\n%d. %s — %s %s", index+1, item.Name, item.Quantity.String(), item.Unit)
+	for index, item := range valuation.Items {
+		fmt.Fprintf(&text, "\n%d. %s — %s %s", index+1, item.Name, item.Quantity.String(), analytics.UnitLabel(item.Unit))
+		if item.Price != nil {
+			fmt.Fprintf(&text, " × %s ₽ = %s ₽", item.Price.String(), item.Amount.Fixed(2))
+		} else {
+			text.WriteString(" × цена недоступна")
+		}
 	}
-	text.WriteString("\n\nКоличество приведено в единицах учёта iiko; разные единицы не складываются.")
-	keyboard := telegram.Keyboard{}
-	if row := pageNavigation(page, len(report.Items), "stock:page:"); len(row) > 0 {
-		keyboard = append(keyboard, row)
+	quantities := make([]string, 0, len(valuation.Quantities))
+	for _, total := range valuation.Quantities {
+		quantities = append(quantities, total.Quantity.String()+" "+total.Unit)
 	}
-	keyboard = append(keyboard, []telegram.Button{{Text: "Другой период", Data: "periods"}}, []telegram.Button{{Text: "← Десерты", Data: "section:desserts"}, {Text: "Меню", Data: "home"}})
-	return b.messenger.Send(ctx, id, reportWarnings(text.String(), report.Warnings), keyboard)
+	quantityText := strings.Join(quantities, "; ")
+	if quantityText == "" {
+		quantityText = "0"
+	}
+	fmt.Fprintf(&text, "\n\n%s: %s\n", quantityCaption, quantityText)
+	if valuation.Total != nil {
+		fmt.Fprintf(&text, "Итого: %s ₽", valuation.Total.Fixed(2))
+		if prices != nil {
+			fmt.Fprintf(&text, " (цены на %s)", priceTime.Format("02.01.2006"))
+		}
+	} else if prices == nil {
+		fmt.Fprintf(&text, "Итого: недоступно (%s)", priceIssue)
+	} else {
+		fmt.Fprintf(&text, "Итого: недоступно — нет однозначной цены для %d позиций", valuation.UnpricedItems)
+	}
+	keyboard := telegram.Keyboard{{{Text: "Другой период", Data: "periods"}}, {{Text: "← Десерты", Data: "section:desserts"}, {Text: "Меню", Data: "home"}}}
+	return b.messenger.Send(ctx, id, text.String(), keyboard)
 }

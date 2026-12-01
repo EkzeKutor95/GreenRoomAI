@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"greenroom-ai/internal/analytics"
@@ -127,7 +126,7 @@ func dessertText(r analytics.Report) string {
 	if r.DessertShare != nil {
 		share = r.DessertShare.Fixed(2) + "%"
 	}
-	return fmt.Sprintf("Десерты · %s — %s\nВсего чеков: %s\nЧеков с десертами: %s\nЧеков без десертов: %s\nДоля чеков с десертами: %s\nПродано десертов: %s\nВыручка от десертов: %s ₽\n%s", r.Period.From.Format("02.01.2006"), r.Period.To.AddDate(0, 0, -1).Format("02.01.2006"), receipts, with, without, share, r.DessertQuantity.String(), r.DessertRevenue.Fixed(2), strings.Join(r.Warnings, "\n"))
+	return fmt.Sprintf("Десерты · %s — %s\nВсего чеков: %s\nЧеков с десертами: %s\nЧеков без десертов: %s\nДоля чеков с десертами: %s\nПродано десертов: %s\nВыручка от десертов: %s ₽", r.Period.From.Format("02.01.2006"), r.Period.To.AddDate(0, 0, -1).Format("02.01.2006"), receipts, with, without, share, r.DessertQuantity.String(), r.DessertRevenue.Fixed(2))
 }
 func (b *Bot) comparisonMenu(ctx context.Context, id int64) error {
 	return b.messenger.Send(ctx, id, "Сравните периоды. Процент при нулевой базе показывается как недоступный.", telegram.Keyboard{
@@ -146,7 +145,7 @@ func (b *Bot) comparison(ctx context.Context, id int64, s *session, name string)
 		return b.calendar(ctx, id, time.Now().In(b.cfg.Location), "Первый период: выберите начало")
 	}
 	if name == "shifts" {
-		return b.messenger.Send(ctx, id, "Для сравнения фактических личных смен нужны подтверждённые интервалы работы. Они не получены. Продажи по кассовым сменам доступны в разделе «Смены»; утро и вечер по расписанию не подменяют личные смены.", telegram.Keyboard{{{Text: "Кассовые смены по продажам", Data: "workforce:shifts"}}, {{Text: "← Сравнение периодов", Data: "compare"}}})
+		return b.messenger.Send(ctx, id, "Интервалы личных смен недоступны. Выберите кассовые смены или другой период.", telegram.Keyboard{{{Text: "Кассовые смены по продажам", Data: "workforce:shifts"}}, {{Text: "← Сравнение периодов", Data: "compare"}}})
 	}
 	current, previous, err := analytics.ComparablePeriods(name, time.Now(), b.cfg.Location)
 	if err != nil {

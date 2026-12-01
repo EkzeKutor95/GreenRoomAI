@@ -28,7 +28,7 @@ var _ = Describe("Single-date report presentation", func() {
 			Expect(text).To(ContainSubstring("По группам:"))
 			Expect(text).To(ContainSubstring("Чеки: 25"))
 			Expect(text).To(ContainSubstring("Десерты:"))
-			Expect(text).To(ContainSubstring("Проверить правила учёта возвратов."))
+			Expect(text).NotTo(ContainSubstring("Проверить правила учёта возвратов."))
 			for i := 1; i <= 25; i++ {
 				Expect(text).To(ContainSubstring(fmt.Sprintf("Позиция %02d (Напитки): %d ед. · %d.00 ₽", i, i, i*10)))
 			}
@@ -44,7 +44,7 @@ var _ = Describe("Single-date report presentation", func() {
 			text := analytics.Format(report, 1)
 			Expect(text).To(HavePrefix("GREEN ROOM · Продажи\n" + report.Period.String()))
 			Expect(text).To(ContainSubstring("ТОП-1 позиций:"))
-			Expect(text).To(ContainSubstring("Выручка по дням (OpenDate.Typed):"))
+			Expect(text).To(ContainSubstring("Выручка по дням:"))
 		})
 	})
 })

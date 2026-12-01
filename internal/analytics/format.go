@@ -45,11 +45,8 @@ func formatReport(report Report, top int, caption string, includeDaily bool) str
 	}
 	writeEntries(&b, report.Items, top)
 	if includeDaily {
-		b.WriteString("\nВыручка по дням (OpenDate.Typed):\n")
+		b.WriteString("\nВыручка по дням:\n")
 		writeEntries(&b, report.Daily, 0)
-	}
-	for _, warning := range report.Warnings {
-		b.WriteString("\n⚠ " + warning + "\n")
 	}
 	return b.String()
 }

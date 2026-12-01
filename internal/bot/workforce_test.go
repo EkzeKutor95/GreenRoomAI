@@ -77,10 +77,10 @@ var _ = Describe("Workforce sales navigation", func() {
 		Expect(detail).To(ContainSubstring("Продажи, зарегистрированные кассиром: 300.00 ₽"))
 		Expect(detail).To(ContainSubstring("Роль в отчёте: Кассир"))
 		Expect(detail).To(ContainSubstring("150.00 ₽"))
-		Expect(detail).To(ContainSubstring("не выручка за время личной смены"))
+		Expect(detail).NotTo(ContainSubstring("не выручка за время личной смены"))
 		for _, message := range m.sent[len(m.sent)-3:] {
-			Expect(message.text).To(ContainSubstring("Проверочная оговорка"))
-			Expect(message.text).To(ContainSubstring("Вторая оговорка"))
+			Expect(message.text).NotTo(ContainSubstring("Проверочная оговорка"))
+			Expect(message.text).NotTo(ContainSubstring("Вторая оговорка"))
 		}
 	})
 	It("shows cash-session totals only for the selected period and labels order timestamps accurately", func() {
@@ -91,9 +91,9 @@ var _ = Describe("Workforce sales navigation", func() {
 		Expect(detail).To(ContainSubstring("Период: 10.11.2026 — 12.11.2026"))
 		Expect(detail).To(ContainSubstring("Первое открытие заказа в выборке: 12.11.2026 10:00"))
 		Expect(detail).To(ContainSubstring("Последнее закрытие заказа в выборке: 13.11.2026 03:30"))
-		Expect(detail).To(ContainSubstring("Это время заказов"))
-		Expect(detail).To(ContainSubstring("полный итог смены может отличаться"))
-		Expect(detail).To(ContainSubstring("Вторая оговорка"))
+		Expect(detail).NotTo(ContainSubstring("Это время заказов"))
+		Expect(detail).NotTo(ContainSubstring("полный итог смены может отличаться"))
+		Expect(detail).NotTo(ContainSubstring("Вторая оговорка"))
 	})
 	It("keeps unassigned cashier sales visible without a fabricated employee selection", func() {
 		w.report.Employees = append(w.report.Employees, iiko.SalesEmployee{Name: "Кассир не указан", Role: "Кассир", Revenue: analytics.DecimalFromInt(10), Receipts: 1})
@@ -118,17 +118,17 @@ var _ = Describe("Workforce sales navigation", func() {
 		Expect(w.calls).To(Equal(1))
 		Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("устарел"))
 	})
-	It("paginates loaded snapshots without additional external requests", func() {
+	It("delivers both complete lists without page navigation or additional requests", func() {
 		w.report.Employees = nil
 		w.report.CashShifts = nil
 		for i := 0; i < 12; i++ {
 			w.report.Employees = append(w.report.Employees, iiko.SalesEmployee{ID: fmt.Sprintf("staff-%d", i), Name: fmt.Sprintf("Кассир %d", i), Role: "Кассир"})
 			w.report.CashShifts = append(w.report.CashShifts, iiko.CashShift{ID: fmt.Sprintf("shift-%d", i), Number: fmt.Sprint(i)})
 		}
-		act("workforce:employees", "p:yesterday", "staff:page:1")
+		act("workforce:employees", "p:yesterday")
 		Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("12. Кассир 11"))
 		Expect(w.calls).To(Equal(1))
-		act("workforce:shifts", "p:yesterday", "cash:page:1")
+		act("workforce:shifts", "p:yesterday")
 		Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("12. Кассовая смена №11"))
 		Expect(w.calls).To(Equal(2))
 	})
@@ -165,7 +165,7 @@ var _ = Describe("Workforce sales navigation", func() {
 		w.report.Employees = nil
 		act("workforce:employees", "p:yesterday")
 		Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("Продаж по кассирам за период не найдено"))
-		Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("Проверочная оговорка"))
+		Expect(m.sent[len(m.sent)-1].text).NotTo(ContainSubstring("Проверочная оговорка"))
 	})
 	It("applies private-chat access checks before loading workforce sales", func() {
 		Expect(app.Handle(context.Background(), callback(99, "p:yesterday"))).To(Succeed())
@@ -199,13 +199,13 @@ var _ = Describe("Workforce sales navigation", func() {
 		act("employees:directory", "employees:9223372036854775807")
 		Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("устарел"))
 	})
-	It("describes one completed-day report and includes actual scheduler diagnostics", func() {
+	It("keeps scheduler diagnostics out of the concise settings menu", func() {
 		app = create(m, d, &settings{}, bot.WithSalesWorkforce(w), bot.WithDiagnostics(func() string { return "Отправка после 01:30 Europe/Moscow" }))
 		act("settings")
 		text := m.sent[len(m.sent)-1].text
 		Expect(text).To(ContainSubstring("Один итог за завершённый учётный день"))
 		Expect(text).To(ContainSubstring("полный список проданных позиций"))
-		Expect(text).To(ContainSubstring("01:30"))
+		Expect(text).NotTo(ContainSubstring("01:30"))
 		Expect(strings.ToLower(text)).NotTo(ContainSubstring("планов"))
 	})
 	It("rejects an explicitly configured nil workforce dependency", func() {

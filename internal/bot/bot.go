@@ -106,6 +106,7 @@ type Bot struct {
 	data               Data
 	workforceSource    SalesWorkforce
 	dessertStockSource DessertStockSource
+	retailPrices       RetailPriceSource
 	settings           Settings
 	logger             *slog.Logger
 	allowed            map[int64]struct{}
@@ -396,12 +397,6 @@ func (b *Bot) action(ctx context.Context, id int64, s *session, action string) e
 		return b.dessertPeriods(ctx, id, s, "dessert_production")
 	case action == "desserts:writeoff":
 		return b.dessertPeriods(ctx, id, s, "dessert_writeoff")
-	case strings.HasPrefix(action, "stock:page:"):
-		page, err := strconv.Atoi(strings.TrimPrefix(action, "stock:page:"))
-		if err != nil {
-			return ErrSelection
-		}
-		return b.dessertStockPage(ctx, id, s, page)
 	case strings.HasPrefix(action, "section:"):
 		section := strings.TrimPrefix(action, "section:")
 		if section != "reports" && section != "items" {
@@ -502,9 +497,6 @@ func (b *Bot) settingsMenu(ctx context.Context, id int64) error {
 		status = "включён"
 	}
 	text := "Ежедневный отчёт: " + status + ".\nОдин итог за завершённый учётный день iiko: выручка, чеки, средний чек и полный список проданных позиций.\nЧасовой пояс: " + b.cfg.Location.String() + "."
-	if b.diagnostics != nil {
-		text += "\n" + b.diagnostics()
-	}
 	return b.messenger.Send(ctx, id, text, telegram.Keyboard{{{Text: "Включить", Data: "settings:on"}, {Text: "Выключить", Data: "settings:off"}}, {{Text: "← Главное меню", Data: "home"}}})
 }
 func (b *Bot) status(ctx context.Context, id int64) error {

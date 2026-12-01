@@ -46,15 +46,6 @@ func FormatComparison(comparison Comparison) string {
 	writeEntries(&b, comparison.Current.Items, 10)
 	b.WriteString("\nТОП базового периода:\n")
 	writeEntries(&b, comparison.Previous.Items, 10)
-	seenWarnings := map[string]bool{}
-	for _, report := range []Report{comparison.Current, comparison.Previous} {
-		for _, warning := range report.Warnings {
-			if !seenWarnings[warning] {
-				b.WriteString("\n⚠ " + warning + "\n")
-				seenWarnings[warning] = true
-			}
-		}
-	}
 	return b.String()
 }
 func changeText(change *Decimal) string {

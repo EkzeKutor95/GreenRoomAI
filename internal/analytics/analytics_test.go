@@ -225,12 +225,12 @@ var _ = Describe("Calendar periods", func() {
 
 var _ = Describe("Period comparisons", func() {
 	When("source reports carry refund or capability limitations", func() {
-		It("keeps those limitations visible in comparisons without duplicates", func() {
+		It("omits source footnotes from the concise comparison", func() {
 			current := analytics.Report{Warnings: []string{"Refund policy must be verified", "Order identity unavailable"}}
 			previous := analytics.Report{Warnings: []string{"Refund policy must be verified"}}
 			text := analytics.FormatComparison(analytics.Compare(current, previous))
-			Expect(strings.Count(text, "Refund policy must be verified")).To(Equal(1))
-			Expect(text).To(ContainSubstring("Order identity unavailable"))
+			Expect(text).NotTo(ContainSubstring("Refund policy must be verified"))
+			Expect(text).NotTo(ContainSubstring("Order identity unavailable"))
 		})
 	})
 

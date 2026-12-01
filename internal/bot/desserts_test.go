@@ -1,6 +1,7 @@
 package bot_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -99,8 +100,8 @@ var _ = Describe("Dessert production and write-off navigation", func() {
 			text := m.sent[len(m.sent)-1].text
 			Expect(text).To(ContainSubstring("Списанные десерты"))
 			Expect(text).To(ContainSubstring("13.11.2026 — 15.11.2026"))
-			Expect(text).To(ContainSubstring("По учётной дате складских проводок"))
-			Expect(text).To(ContainSubstring("Расход при продаже не включён"))
+			Expect(text).NotTo(ContainSubstring("По учётной дате складских проводок"))
+			Expect(text).NotTo(ContainSubstring("Расход при продаже не включён"))
 		})
 	})
 	When("the user selects produced desserts", func() {
@@ -108,8 +109,8 @@ var _ = Describe("Dessert production and write-off navigation", func() {
 			act("desserts:production", "p:yesterday")
 			text := m.sent[len(m.sent)-1].text
 			Expect(text).To(ContainSubstring("Произведённые десерты"))
-			Expect(text).To(ContainSubstring("Приход готовых десертов"))
-			Expect(text).To(ContainSubstring("Расход ингредиентов не включён"))
+			Expect(text).NotTo(ContainSubstring("Приход готовых десертов"))
+			Expect(text).NotTo(ContainSubstring("Расход ингредиентов не включён"))
 		})
 	})
 	When("the source reports corrections and different units for a dessert", func() {
@@ -121,41 +122,30 @@ var _ = Describe("Dessert production and write-off navigation", func() {
 			text := m.sent[len(m.sent)-1].text
 			Expect(text).To(ContainSubstring("Чизкейк — -0.125 кг"))
 			Expect(text).To(ContainSubstring("Чизкейк — 3 шт"))
-			Expect(text).NotTo(ContainSubstring("Итого:"))
+			Expect(text).To(ContainSubstring("Итого: недоступно"))
 			Expect(text).NotTo(ContainSubstring("Всего:"))
 		})
 	})
-	When("the report contains more than two pages of desserts", func() {
-		It("shows every long-report item through cached pages with date, source and warnings", func() {
+	When("the report contains twenty-three desserts", func() {
+		It("delivers all quantities in one list without footnotes or page navigation", func() {
 			source.dataset.Rows = nil
 			for index := 0; index < 23; index++ {
-				source.dataset.Rows = append(source.dataset.Rows, analytics.DessertStockRow{ProductID: fmt.Sprintf("cake-%02d", index), Name: fmt.Sprintf("Десерт %02d", index), Unit: "шт", Groups: []string{"Десерты"}, Quantity: analytics.DecimalFromInt(int64(index + 1))})
+				source.dataset.Rows = append(source.dataset.Rows, analytics.DessertStockRow{ProductID: fmt.Sprintf("cake-%02d", index), Name: fmt.Sprintf("Десерт %02d", index), Unit: "serve", Groups: []string{"Десерты"}, Quantity: analytics.DecimalFromInt(int64(index + 1))})
 			}
 			act("desserts:production", "custom", "date:2026-11-13", "date:2026-11-15")
-			first := m.sent[len(m.sent)-1]
-			Expect(first.text).To(ContainSubstring("Страница 1/3"))
-			Expect(first.text).To(ContainSubstring("10. Десерт 09"))
-			Expect(first.text).NotTo(ContainSubstring("Десерт 10"))
-			Expect(buttonData(first.keyboard)).To(ContainElement("stock:page:1"))
-			act("stock:page:1")
-			second := m.sent[len(m.sent)-1]
-			Expect(second.text).To(ContainSubstring("Страница 2/3"))
-			Expect(second.text).To(ContainSubstring("11. Десерт 10"))
-			Expect(second.text).To(ContainSubstring("20. Десерт 19"))
-			act("stock:page:2")
-			third := m.sent[len(m.sent)-1]
-			Expect(third.text).To(ContainSubstring("Страница 3/3"))
-			Expect(third.text).To(ContainSubstring("23. Десерт 22"))
-			Expect(buttonData(third.keyboard)).NotTo(ContainElement("stock:page:3"))
-			for _, page := range []message{first, second, third} {
-				Expect(page.text).To(ContainSubstring("13.11.2026 — 15.11.2026"))
-				Expect(page.text).To(ContainSubstring("Приход готовых десертов"))
-				Expect(page.text).To(ContainSubstring("единицах учёта iiko"))
-				Expect(page.text).To(ContainSubstring("Оговорка источника первая"))
-				Expect(page.text).To(ContainSubstring("Оговорка источника вторая"))
+			last := m.sent[len(m.sent)-1]
+			for index := 0; index < 23; index++ {
+				Expect(last.text).To(ContainSubstring(fmt.Sprintf("%d. Десерт %02d — %d порц.", index+1, index, index+1)))
+			}
+			Expect(last.text).To(ContainSubstring("Всего произведено: 276 порц."))
+			Expect(last.text).To(ContainSubstring("13.11.2026 — 15.11.2026"))
+			Expect(last.text).NotTo(ContainSubstring("Оговорка"))
+			Expect(last.text).NotTo(ContainSubstring("Страница"))
+			Expect(last.text).NotTo(ContainSubstring("serve"))
+			for _, action := range buttonData(last.keyboard) {
+				Expect(action).NotTo(HavePrefix("stock:page:"))
 			}
 			Expect(source.calls).To(Equal(1))
-			Expect(d.calls).To(BeZero())
 		})
 	})
 	When("a loaded report receives a malformed or out-of-range page callback", func() {
@@ -194,8 +184,8 @@ var _ = Describe("Dessert production and write-off navigation", func() {
 			source.dataset.Rows = nil
 			act("desserts:writeoff", "p:yesterday")
 			text := m.sent[len(m.sent)-1].text
-			Expect(text).To(ContainSubstring("Операций с десертами за выбранный период не найдено"))
-			Expect(text).To(ContainSubstring("Оговорка источника первая"))
+			Expect(text).To(ContainSubstring("Операций с десертами не найдено"))
+			Expect(text).NotTo(ContainSubstring("Оговорка источника первая"))
 			Expect(text).NotTo(ContainSubstring("0 шт"))
 		})
 	})
@@ -263,7 +253,7 @@ var _ = Describe("Dessert production and write-off navigation", func() {
 	})
 	When("the user switches from production to write-off acts", func() {
 		It("preserves the separate write-off kind after returning from production", func() {
-			act("desserts:production", "p:yesterday", "section:desserts", "desserts:writeoff", "p:yesterday", "stock:page:0")
+			act("desserts:production", "p:yesterday", "section:desserts", "desserts:writeoff", "p:yesterday")
 			Expect(source.kinds).To(Equal([]analytics.DessertStockKind{analytics.DessertProduced, analytics.DessertWrittenOff}))
 			Expect(source.calls).To(Equal(2))
 			Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("Списанные десерты"))
@@ -271,4 +261,109 @@ var _ = Describe("Dessert production and write-off navigation", func() {
 		})
 	})
 
+})
+
+type retailPricesFake struct {
+	prices        map[string]analytics.Decimal
+	err           error
+	date          string
+	requestedDate string
+	ids           []string
+	calls         int
+}
+
+func (f *retailPricesFake) RetailPrices(_ context.Context, date string, ids []string) (analytics.RetailPriceList, error) {
+	f.calls++
+	f.requestedDate = date
+	f.ids = append([]string(nil), ids...)
+	if f.date != "" {
+		date = f.date
+	}
+	return analytics.RetailPriceList{Date: date, Prices: f.prices}, f.err
+}
+
+var _ = Describe("Dessert quantities valued at current retail prices", func() {
+	var app *bot.Bot
+	var m *messenger
+	var source *dessertStockFake
+	var prices *retailPricesFake
+	var logs bytes.Buffer
+	act := func(actions ...string) {
+		for _, action := range actions {
+			Expect(app.Handle(context.Background(), callback(12, action))).To(Succeed())
+		}
+	}
+	BeforeEach(func() {
+		m = &messenger{}
+		source = &dessertStockFake{dataset: analytics.DessertStockDataset{Rows: []analytics.DessertStockRow{{ProductID: "cake", Name: "Чизкейк", Unit: "serve", Groups: []string{"Десерты"}, Quantity: analytics.DecimalFromInt(3)}}, Warnings: []string{"Примечания iiko: технический текст"}}}
+		prices = &retailPricesFake{prices: map[string]analytics.Decimal{"cake": analytics.DecimalFromInt(250)}}
+		logs.Reset()
+		loc, err := time.LoadLocation("Europe/Moscow")
+		Expect(err).NotTo(HaveOccurred())
+		app, err = bot.New(bot.Config{AllowedUserIDs: []int64{12}, Location: loc, DessertRules: analytics.DessertRules{Groups: []string{"Десерты"}}}, m, &data{}, &settings{}, slog.New(slog.NewTextHandler(&logs, nil)), bot.WithDessertStock(source), bot.WithRetailPrices(prices))
+		Expect(err).NotTo(HaveOccurred())
+	})
+	When("the requested operations are in the past", func() {
+		DescribeTable("uses today's prices for all operations in the selected period", func(section, quantityCaption string) {
+			today := time.Now().In(time.FixedZone("MSK", 3*60*60)).Format("2006-01-02")
+			act(section, "custom", "date:2026-11-01", "date:2026-11-10")
+			last := m.sent[len(m.sent)-1]
+			Expect(prices.requestedDate).To(Equal(today))
+			Expect(prices.ids).To(Equal([]string{"cake"}))
+			Expect(prices.calls).To(Equal(1))
+			Expect(last.text).To(ContainSubstring("Чизкейк — 3 порц. × 250 ₽ = 750.00 ₽"))
+			Expect(last.text).To(ContainSubstring(quantityCaption + ": 3 порц."))
+			Expect(last.text).To(ContainSubstring("Итого: 750.00 ₽"))
+			Expect(last.text).NotTo(ContainSubstring("Примечания iiko"))
+		}, Entry("production", "desserts:production", "Всего произведено"), Entry("write-off", "desserts:writeoff", "Всего списано"))
+	})
+	When("a product has no unique current price", func() {
+		It("shows its actual quantity and marks the complete total unavailable", func() {
+			source.dataset.Rows = append(source.dataset.Rows, analytics.DessertStockRow{ProductID: "pie", Name: "Пирог", Unit: "serve", Groups: []string{"Десерты"}, Quantity: analytics.DecimalFromInt(2)})
+			act("desserts:writeoff", "p:yesterday")
+			text := m.sent[len(m.sent)-1].text
+			Expect(text).To(ContainSubstring("Чизкейк — 3 порц. × 250 ₽ = 750.00 ₽"))
+			Expect(text).To(ContainSubstring("Пирог — 2 порц. × цена недоступна"))
+			Expect(text).To(ContainSubstring("Всего списано: 5 порц."))
+			Expect(text).To(ContainSubstring("Итого: недоступно"))
+			Expect(text).NotTo(ContainSubstring("Итого: 750"))
+			Expect(logs.String()).To(ContainSubstring("unpriced_items=1"))
+		})
+	})
+	When("reading prices fails", func() {
+		DescribeTable("keeps quantities and logs the pricing failure without showing private details", func(cause error, label string) {
+			prices.err = fmt.Errorf("private-price-detail: %w", cause)
+			act("desserts:production", "p:yesterday")
+			text := m.sent[len(m.sent)-1].text
+			Expect(text).To(ContainSubstring("Всего произведено: 3 порц."))
+			Expect(text).To(ContainSubstring("Итого: недоступно"))
+			Expect(text).To(ContainSubstring(label))
+			Expect(text).NotTo(ContainSubstring("private-price-detail"))
+			Expect(text).NotTo(ContainSubstring("Итого: 0"))
+			Expect(logs.String()).To(ContainSubstring("dessert retail price lookup failed"))
+		}, Entry("authorization", &iiko.APIError{Status: 401, Cause: iiko.ErrUnauthorized}, "HTTP 401"), Entry("outage", iiko.ErrUnavailable, "цены iiko недоступны"))
+	})
+	When("no dessert movements exist", func() {
+		It("shows zero operations without requesting the price list", func() {
+			source.dataset.Rows = nil
+			act("desserts:writeoff", "p:yesterday")
+			Expect(prices.calls).To(BeZero())
+			Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("Всего списано: 0\nИтого: 0.00 ₽"))
+		})
+	})
+	When("the source returns prices for another date", func() {
+		It("rejects the inconsistent snapshot rather than valuing operations with it", func() {
+			prices.date = "2026-01-01"
+			act("desserts:production", "p:yesterday")
+			Expect(m.sent[len(m.sent)-1].text).To(ContainSubstring("не соответствует ожидаемому контракту"))
+			Expect(m.sent[len(m.sent)-1].text).NotTo(ContainSubstring("750"))
+		})
+	})
+	When("the retail source option is explicitly nil", func() {
+		It("rejects the option at construction", func() {
+			configured, err := bot.New(bot.Config{AllowedUserIDs: []int64{12}, Location: time.UTC}, m, &data{}, &settings{}, slog.New(slog.NewTextHandler(io.Discard, nil)), bot.WithRetailPrices(nil))
+			Expect(err).To(MatchError(bot.ErrConfig))
+			Expect(configured).To(BeNil())
+		})
+	})
 })
