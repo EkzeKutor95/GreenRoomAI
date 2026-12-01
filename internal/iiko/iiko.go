@@ -27,23 +27,28 @@ type Config struct {
 }
 
 type Client struct {
-	config         Config
-	http           *http.Client
-	logger         *slog.Logger
-	tokenMu        sync.Mutex
-	token          string
-	expires        time.Time
-	rateMu         sync.Mutex
-	nextRequest    time.Time
-	metadataMu     sync.Mutex
-	columns        []Column
-	columnsUntil   time.Time
-	scopeMu        sync.Mutex
-	scopeUntil     time.Time
-	salesMu        sync.Mutex
-	salesCache     map[string]cachedSales
-	workforceMu    sync.Mutex
-	workforceCache map[string]cachedWorkforce
+	config                  Config
+	http                    *http.Client
+	logger                  *slog.Logger
+	tokenMu                 sync.Mutex
+	token                   string
+	expires                 time.Time
+	rateMu                  sync.Mutex
+	nextRequest             time.Time
+	metadataMu              sync.Mutex
+	columns                 []Column
+	columnsUntil            time.Time
+	scopeMu                 sync.Mutex
+	scopeUntil              time.Time
+	salesMu                 sync.Mutex
+	salesCache              map[string]cachedSales
+	workforceMu             sync.Mutex
+	workforceCache          map[string]cachedWorkforce
+	transactionMetadataMu   sync.Mutex
+	transactionColumns      []Column
+	transactionColumnsUntil time.Time
+	stockMu                 sync.Mutex
+	stockCache              map[string]cachedDessertStock
 }
 
 func New(cfg Config, client *http.Client, logger *slog.Logger) (*Client, error) {
@@ -60,7 +65,7 @@ func New(cfg Config, client *http.Client, logger *slog.Logger) (*Client, error) 
 	}
 	// Credentials must never follow a redirect to a different host.
 	clone.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{config: cfg, http: &clone, logger: logger, salesCache: make(map[string]cachedSales), workforceCache: make(map[string]cachedWorkforce)}, nil
+	return &Client{config: cfg, http: &clone, logger: logger, salesCache: make(map[string]cachedSales), workforceCache: make(map[string]cachedWorkforce), stockCache: make(map[string]cachedDessertStock)}, nil
 }
 
 func (c *Client) waitRate(ctx context.Context) error {

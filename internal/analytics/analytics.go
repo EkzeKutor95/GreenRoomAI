@@ -84,9 +84,7 @@ func Aggregate(period Period, dataset Dataset, rules DessertRules) (Report, erro
 			}
 			orders[row.OrderID] = struct{}{}
 		}
-		_, groupDessert := groups[row.Group]
-		_, productDessert := products[row.ProductID]
-		if groupDessert || (row.ProductID != "" && productDessert) {
+		if matchesDessert(row.ProductID, []string{row.Group}, groups, products) {
 			report.DessertQuantity = report.DessertQuantity.Add(row.Quantity)
 			report.DessertRevenue = report.DessertRevenue.Add(row.Revenue)
 			if dataset.OrderIDsAvailable {
@@ -175,4 +173,20 @@ func entries(values map[string]Entry) []Entry {
 		return result[i].ID < result[j].ID
 	})
 	return result
+}
+
+// matchesDessert uses exact identifiers and group names. Stock rows may expose
+// several hierarchy levels; sales preserve their existing single-group match.
+func matchesDessert(productID string, productGroups []string, groups, products map[string]struct{}) bool {
+	if productID != "" {
+		if _, ok := products[productID]; ok {
+			return true
+		}
+	}
+	for _, group := range productGroups {
+		if _, ok := groups[group]; ok {
+			return true
+		}
+	}
+	return false
 }

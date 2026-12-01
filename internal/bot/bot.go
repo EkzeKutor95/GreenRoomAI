@@ -96,23 +96,25 @@ type session struct {
 	employees       []iiko.Employee
 	directoryLoaded bool
 	workforce       *iiko.WorkforceReport
+	dessertStock    *analytics.DessertStockReport
 	employee        *iiko.Employee
 	updated         time.Time
 }
 type Bot struct {
-	cfg             Config
-	messenger       Messenger
-	data            Data
-	workforceSource SalesWorkforce
-	settings        Settings
-	logger          *slog.Logger
-	allowed         map[int64]struct{}
-	sessions        map[int64]*session
-	assistant       Assistant
-	photo           *photoRecognition
-	diagnostics     func() string
-	cursor          Cursor
-	mu              sync.Mutex
+	cfg                Config
+	messenger          Messenger
+	data               Data
+	workforceSource    SalesWorkforce
+	dessertStockSource DessertStockSource
+	settings           Settings
+	logger             *slog.Logger
+	allowed            map[int64]struct{}
+	sessions           map[int64]*session
+	assistant          Assistant
+	photo              *photoRecognition
+	diagnostics        func() string
+	cursor             Cursor
+	mu                 sync.Mutex
 }
 
 func New(cfg Config, messenger Messenger, data Data, settings Settings, logger *slog.Logger, options ...Option) (*Bot, error) {
@@ -335,6 +337,7 @@ func (b *Bot) action(ctx context.Context, id int64, s *session, action string) e
 		s.employee = nil
 		s.start = ""
 		s.workforce = nil
+		s.dessertStock = nil
 		return b.employees(ctx, id, s, 0, true)
 	case action == "workforce:employees":
 		return b.workforcePeriods(ctx, id, s, "sales_staff")
@@ -360,6 +363,7 @@ func (b *Bot) action(ctx context.Context, id int64, s *session, action string) e
 		s.section = "personal_info"
 		s.clearDirectory()
 		s.workforce = nil
+		s.dessertStock = nil
 		s.report = nil
 		s.start = ""
 		s.first = nil
@@ -377,24 +381,41 @@ func (b *Bot) action(ctx context.Context, id int64, s *session, action string) e
 	case action == "compare":
 		s.clearDirectory()
 		s.workforce = nil
+		s.dessertStock = nil
 		s.report = nil
 		s.section = "compare"
 		s.first = nil
 		return b.comparisonMenu(ctx, id)
 	case strings.HasPrefix(action, "cmp:"):
 		return b.comparison(ctx, id, s, strings.TrimPrefix(action, "cmp:"))
+	case action == "section:desserts":
+		return b.dessertsHome(ctx, id, s)
+	case action == "desserts:sales":
+		return b.dessertPeriods(ctx, id, s, "desserts")
+	case action == "desserts:production":
+		return b.dessertPeriods(ctx, id, s, "dessert_production")
+	case action == "desserts:writeoff":
+		return b.dessertPeriods(ctx, id, s, "dessert_writeoff")
+	case strings.HasPrefix(action, "stock:page:"):
+		page, err := strconv.Atoi(strings.TrimPrefix(action, "stock:page:"))
+		if err != nil {
+			return ErrSelection
+		}
+		return b.dessertStockPage(ctx, id, s, page)
 	case strings.HasPrefix(action, "section:"):
 		section := strings.TrimPrefix(action, "section:")
-		if section != "reports" && section != "items" && section != "desserts" {
+		if section != "reports" && section != "items" {
 			return ErrSelection
 		}
 		s.section = section
 		s.clearDirectory()
 		s.workforce = nil
+		s.dessertStock = nil
 		s.first = nil
 		s.report = nil
 		return b.periodMenu(ctx, id)
 	case action == "periods":
+		s.dessertStock = nil
 		return b.periodMenu(ctx, id)
 	case strings.HasPrefix(action, "p:"):
 		p, err := analytics.Preset(strings.TrimPrefix(action, "p:"), time.Now(), b.cfg.Location)
@@ -403,6 +424,7 @@ func (b *Bot) action(ctx context.Context, id int64, s *session, action string) e
 		}
 		return b.selectedPeriod(ctx, id, s, p)
 	case action == "custom":
+		s.dessertStock = nil
 		s.start = ""
 		return b.calendar(ctx, id, time.Now().In(b.cfg.Location), "Выберите начало периода")
 	case strings.HasPrefix(action, "cal:"):
@@ -444,6 +466,7 @@ func (b *Bot) home(ctx context.Context, id int64, s *session) error {
 	s.section = "reports"
 	s.report = nil
 	s.workforce = nil
+	s.dessertStock = nil
 	s.clearDirectory()
 	s.start = ""
 	s.first = nil

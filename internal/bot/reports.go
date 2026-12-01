@@ -84,13 +84,21 @@ func (b *Bot) fetchReport(ctx context.Context, period analytics.Period) (analyti
 }
 func (b *Bot) selectedPeriod(ctx context.Context, id int64, s *session, period analytics.Period) error {
 	s.report = nil
+	s.dessertStock = nil
 	s.start = ""
+	if _, ok := dessertStockKind(s.section); ok {
+		return b.dessertStockPeriod(ctx, id, s, period)
+	}
 	if s.section == "employees" {
 		return b.attendances(ctx, id, s, period)
 	}
 	if s.section == "sales_staff" || s.section == "cash_shifts" {
 		return b.workforcePeriod(ctx, id, s, period)
 	}
+	if s.section != "reports" && s.section != "items" && s.section != "desserts" {
+		return ErrSelection
+	}
+
 	report, err := b.fetchReport(ctx, period)
 	if err != nil {
 		return err
@@ -129,6 +137,7 @@ func (b *Bot) comparisonMenu(ctx context.Context, id int64) error {
 	})
 }
 func (b *Bot) comparison(ctx context.Context, id int64, s *session, name string) error {
+	s.dessertStock = nil
 	s.report = nil
 	if name == "custom" {
 		s.section = "compare_custom"

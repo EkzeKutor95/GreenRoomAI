@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const workforcePageSize = 10
+const menuPageSize = 10
 
 func (b *Bot) employeesHome(ctx context.Context, id int64, s *session) error {
 	s.section = "employees_home"
@@ -18,6 +18,7 @@ func (b *Bot) employeesHome(ctx context.Context, id int64, s *session) error {
 	s.first = nil
 	s.report = nil
 	s.workforce = nil
+	s.dessertStock = nil
 	s.employee = nil
 	s.employees = nil
 	s.directoryLoaded = false
@@ -33,6 +34,7 @@ func (b *Bot) shiftsHome(ctx context.Context, id int64, s *session) error {
 	s.first = nil
 	s.report = nil
 	s.workforce = nil
+	s.dessertStock = nil
 	return b.messenger.Send(ctx, id, "Смены\nВыберите кассовые смены по продажам или сведения о личных сменах и явках.", telegram.Keyboard{{{Text: "Кассовые смены по продажам", Data: "workforce:shifts"}}, {{Text: "Личные смены и явки", Data: "shifts:personal"}}, {{Text: "← Главное меню", Data: "home"}}})
 }
 func (b *Bot) personalShiftInfo(ctx context.Context, id int64) error {
@@ -45,11 +47,13 @@ func (b *Bot) workforcePeriods(ctx context.Context, id int64, s *session, sectio
 	s.first = nil
 	s.report = nil
 	s.workforce = nil
+	s.dessertStock = nil
 	s.employee = nil
 	return b.periodMenu(ctx, id)
 }
 func (b *Bot) workforcePeriod(ctx context.Context, id int64, s *session, p analytics.Period) error {
 	s.workforce = nil
+	s.dessertStock = nil
 	if err := validatePeriod(p); err != nil {
 		return err
 	}
@@ -77,13 +81,13 @@ func (b *Bot) workforcePeriod(ctx context.Context, id int64, s *session, p analy
 
 // Validate before multiplication, including forged callbacks with huge page numbers.
 func pageBounds(count, page int) (int, int, error) {
-	if page < 0 || (count == 0 && page != 0) || (count > 0 && page > (count-1)/workforcePageSize) {
+	if page < 0 || (count == 0 && page != 0) || (count > 0 && page > (count-1)/menuPageSize) {
 		return 0, 0, ErrSelection
 	}
-	start := page * workforcePageSize
+	start := page * menuPageSize
 	end := count
-	if count-start > workforcePageSize {
-		end = start + workforcePageSize
+	if count-start > menuPageSize {
+		end = start + menuPageSize
 	}
 	return start, end, nil
 }
@@ -92,7 +96,7 @@ func pageNavigation(page, count int, prefix string) []telegram.Button {
 	if page > 0 {
 		row = append(row, telegram.Button{Text: "← Назад", Data: fmt.Sprintf("%s%d", prefix, page-1)})
 	}
-	if count > 0 && page < (count-1)/workforcePageSize {
+	if count > 0 && page < (count-1)/menuPageSize {
 		row = append(row, telegram.Button{Text: "Далее →", Data: fmt.Sprintf("%s%d", prefix, page+1)})
 	}
 	return row
@@ -100,7 +104,7 @@ func pageNavigation(page, count int, prefix string) []telegram.Button {
 func periodDates(p analytics.Period) string {
 	return p.From.Format("02.01.2006") + " — " + p.To.AddDate(0, 0, -1).Format("02.01.2006")
 }
-func workforceWarnings(text string, warnings []string) string {
+func reportWarnings(text string, warnings []string) string {
 	if len(warnings) > 0 {
 		return text + "\n\nПримечания iiko:\n" + strings.Join(warnings, "\n")
 	}
@@ -135,7 +139,7 @@ func (b *Bot) salesStaff(ctx context.Context, id int64, s *session, page int) er
 		keyboard = append(keyboard, row)
 	}
 	keyboard = append(keyboard, []telegram.Button{{Text: "Другой период", Data: "periods"}}, []telegram.Button{{Text: "← Сотрудники", Data: "employees"}, {Text: "Меню", Data: "home"}})
-	return b.messenger.Send(ctx, id, workforceWarnings(text, snapshot.Warnings), keyboard)
+	return b.messenger.Send(ctx, id, reportWarnings(text, snapshot.Warnings), keyboard)
 }
 func averageReceipt(revenue analytics.Decimal, receipts int) (string, error) {
 	if receipts < 0 {
@@ -163,7 +167,7 @@ func (b *Bot) salesEmployee(ctx context.Context, id int64, s *session, employeeI
 			return err
 		}
 		text := fmt.Sprintf("%s\nРоль в отчёте: %s\nПериод: %s\nПродажи, зарегистрированные кассиром: %s ₽\nПродано единиц: %s\nЧеков: %d\nСредний чек: %s\n\nЭто продажи по роли кассира в iiko, а не выручка за время личной смены и не доказательство того, кто приготовил заказ.", employee.Name, employee.Role, periodDates(s.workforce.Period), employee.Revenue.Fixed(2), employee.Quantity.String(), employee.Receipts, average)
-		return b.messenger.Send(ctx, id, workforceWarnings(text, s.workforce.Warnings), telegram.Keyboard{{{Text: "← Все кассиры", Data: "staff:page:0"}}, {{Text: "Другой период", Data: "periods"}}, {{Text: "← Сотрудники", Data: "employees"}}})
+		return b.messenger.Send(ctx, id, reportWarnings(text, s.workforce.Warnings), telegram.Keyboard{{{Text: "← Все кассиры", Data: "staff:page:0"}}, {{Text: "Другой период", Data: "periods"}}, {{Text: "← Сотрудники", Data: "employees"}}})
 	}
 	return ErrSelection
 }
@@ -193,7 +197,7 @@ func (b *Bot) cashShifts(ctx context.Context, id int64, s *session, page int) er
 		keyboard = append(keyboard, row)
 	}
 	keyboard = append(keyboard, []telegram.Button{{Text: "Другой период", Data: "periods"}}, []telegram.Button{{Text: "← Смены", Data: "shifts"}, {Text: "Меню", Data: "home"}})
-	return b.messenger.Send(ctx, id, workforceWarnings(text, snapshot.Warnings), keyboard)
+	return b.messenger.Send(ctx, id, reportWarnings(text, snapshot.Warnings), keyboard)
 }
 func cashShiftLabel(shift iiko.CashShift) string {
 	if shift.Number != "" {
@@ -219,7 +223,7 @@ func (b *Bot) cashShift(ctx context.Context, id int64, s *session, shiftID strin
 		text := fmt.Sprintf("%s\nПериод: %s\nПродажи в выбранном периоде: %s ₽\nПродано единиц: %s\nЧеков: %d\nСредний чек: %s\n", cashShiftLabel(shift), periodDates(s.workforce.Period), shift.Revenue.Fixed(2), shift.Quantity.String(), shift.Receipts, average)
 		text += "\nПервое открытие заказа в выборке: " + orderTime(shift.FirstOrderOpened, b.cfg.Location) + "\nПоследнее закрытие заказа в выборке: " + orderTime(shift.LastOrderClosed, b.cfg.Location)
 		text += "\n\nЭто время заказов, а не открытие или закрытие кассовой либо личной смены. Показатели ограничены выбранным периодом; полный итог смены может отличаться."
-		return b.messenger.Send(ctx, id, workforceWarnings(text, s.workforce.Warnings), telegram.Keyboard{{{Text: "← Все кассовые смены", Data: "cash:page:0"}}, {{Text: "Другой период", Data: "periods"}}, {{Text: "← Смены", Data: "shifts"}}})
+		return b.messenger.Send(ctx, id, reportWarnings(text, s.workforce.Warnings), telegram.Keyboard{{{Text: "← Все кассовые смены", Data: "cash:page:0"}}, {{Text: "Другой период", Data: "periods"}}, {{Text: "← Смены", Data: "shifts"}}})
 	}
 	return ErrSelection
 }
@@ -231,6 +235,8 @@ func orderTime(value *time.Time, loc *time.Location) string {
 }
 func (b *Bot) errorKeyboard(s *session) telegram.Keyboard {
 	switch s.section {
+	case "desserts_home", "desserts", "dessert_production", "dessert_writeoff":
+		return dessertMenuKeyboard()
 	case "employees":
 		return employeeHomeKeyboard()
 	case "sales_staff":

@@ -37,6 +37,7 @@ func run(logger *slog.Logger) (result error) {
 	check := flag.Bool("check", false, "проверить конфигурацию и read-only подключение к iiko/Telegram")
 	checkConfig := flag.Bool("check-config", false, "проверить конфигурацию без HTTP-запросов")
 	checkWorkforce := flag.Bool("check-workforce", false, "проверить кассиров и кассовые смены OLAP без вывода имён и сумм")
+	checkDessertStock := flag.Bool("check-dessert-stock", false, "проверить выпуск и списание десертов без вывода товаров и количеств")
 	diagnose := flag.Bool("diagnose-iiko", false, "сравнить минимальные read-only OLAP-запросы без вывода продаж")
 	diagnoseDate := flag.String("date", "", "завершённый день YYYY-MM-DD для диагностики; по умолчанию вчера")
 	demo := flag.Bool("demo", false, "показать синтетический отчёт без ключей и сети")
@@ -54,7 +55,7 @@ func run(logger *slog.Logger) (result error) {
 	}
 	// The parent must not load .env: each new child reads current file values,
 	// while explicitly exported environment variables keep their precedence.
-	if !*worker && !*check && !*checkConfig && !*checkWorkforce && !*diagnose && *restartEvery != 0 {
+	if !*worker && !*check && !*checkConfig && !*checkWorkforce && !*checkDessertStock && !*diagnose && *restartEvery != 0 {
 		return runSupervised(logger, *envFile, *restartEvery)
 	}
 	if err := config.LoadEnv(*envFile); err != nil {
@@ -82,6 +83,40 @@ func run(logger *slog.Logger) (result error) {
 	api, err := iiko.New(iiko.Config{BaseURL: cfg.BaseURL, AppID: cfg.AppID, OrganizationID: cfg.OrganizationID, ClientSecret: cfg.ClientSecret, APIKey: cfg.APIKey, Location: cfg.Location, RequestInterval: cfg.RequestInterval}, httpClient, logger)
 	if err != nil {
 		return err
+	}
+
+	if *checkDessertStock {
+		day := *diagnoseDate
+		if day == "" {
+			day = time.Now().In(cfg.Location).AddDate(0, 0, -1).Format("2006-01-02")
+		}
+		period, err := analytics.NewPeriod(day, day, cfg.Location)
+		if err != nil {
+			return err
+		}
+		checkCtx, done := context.WithTimeout(ctx, 3*time.Minute)
+		defer done()
+		for _, kind := range []analytics.DessertStockKind{analytics.DessertProduced, analytics.DessertWrittenOff} {
+			dataset, err := api.DessertStock(checkCtx, period, kind)
+			if err != nil {
+				return fmt.Errorf("check dessert stock %s: %w", kind, err)
+			}
+			report, err := analytics.AggregateDessertStock(period, kind, dataset, analytics.DessertRules{Groups: cfg.DessertGroups, ProductIDs: cfg.DessertProductIDs})
+			if err != nil {
+				return fmt.Errorf("aggregate dessert stock %s: %w", kind, err)
+			}
+			result := struct {
+				Date         string                     `json:"date"`
+				Kind         analytics.DessertStockKind `json:"kind"`
+				Rows         int                        `json:"rows"`
+				DessertItems int                        `json:"dessert_items"`
+				Source       string                     `json:"source"`
+			}{Date: day, Kind: kind, Rows: len(dataset.Rows), DessertItems: len(report.Items), Source: "OLAP TRANSACTIONS"}
+			if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
+				return fmt.Errorf("write dessert stock check: %w", err)
+			}
+		}
+		return nil
 	}
 
 	if *checkWorkforce {
@@ -174,7 +209,7 @@ func run(logger *slog.Logger) (result error) {
 	if err != nil {
 		return err
 	}
-	options := []bot.Option{bot.WithCursor(store), bot.WithDiagnostics(scheduler.Diagnostics), bot.WithSalesWorkforce(api)}
+	options := []bot.Option{bot.WithCursor(store), bot.WithDiagnostics(scheduler.Diagnostics), bot.WithSalesWorkforce(api), bot.WithDessertStock(api)}
 	if cfg.OpenAIKey != "" {
 		ai, err := assistant.New(assistant.Config{Key: cfg.OpenAIKey, Model: cfg.OpenAIModel, VisionModel: cfg.OpenAIVisionModel, Location: cfg.Location, DessertRules: rules}, httpClient, api)
 		if err != nil {

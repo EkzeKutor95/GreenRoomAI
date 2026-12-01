@@ -36,7 +36,7 @@ endif
 
 BINARY := bin/greenroom-ai$(EXE)
 
-.PHONY: help init prepare run run-once build test check fmt vet windows demo check-config check-api diagnose-iiko check-workforce
+.PHONY: help init prepare run run-once build test check fmt vet windows demo check-config check-api diagnose-iiko check-workforce check-dessert-stock
 
 help:
 	$(info GREEN ROOM AI - run these commands from the project directory)
@@ -54,6 +54,7 @@ help:
 	$(info make check-api       Read-only iiko and Telegram connection checks)
 	$(info make diagnose-iiko [DATE=YYYY-MM-DD]   Diagnose a completed OLAP day)
 	$(info make check-workforce [DATE=YYYY-MM-DD] Check OLAP cashiers and cash shifts)
+	$(info make check-dessert-stock [DATE=YYYY-MM-DD] Check dessert production and write-offs)
 	$(info Ctrl+C stops the application; it does not start another worker.)
 	@$(HELP_NOOP)
 
@@ -104,3 +105,6 @@ diagnose-iiko: build
 
 check-workforce: build
 	$(NATIVE_PREFIX)$(RUN_BINARY) --check-workforce $(if $(DATE),--date "$(DATE)",)$(NATIVE_EXIT)
+
+check-dessert-stock: build
+	$(NATIVE_PREFIX)$(RUN_BINARY) --check-dessert-stock $(if $(DATE),--date "$(DATE)",)$(NATIVE_EXIT)
