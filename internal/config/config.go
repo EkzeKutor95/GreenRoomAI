@@ -25,7 +25,7 @@ type Config struct {
 	StateFile, OpenAIKey, OpenAIModel, WebhookListen, WebhookSecret     string
 	OpenAIVisionModel                                                   string
 	DailyHour, RecoveryDays                                             int
-	DessertGroups, DessertProductIDs                                    []string
+	DessertGroups, DessertProductIDs, DessertSalesCategories            []string
 }
 
 // LoadEnv reads literal KEY=value lines. It never invokes a shell or expands values.
@@ -74,7 +74,7 @@ func LoadEnv(path string) error {
 }
 
 func Load() (Config, error) {
-	c := Config{BaseURL: os.Getenv("IIKO_BASE_URL"), AppID: os.Getenv("IIKO_APP_ID"), OrganizationID: os.Getenv("IIKO_ORGANIZATION_ID"), ClientSecret: os.Getenv("IIKO_CLIENT_SECRET"), APIKey: os.Getenv("IIKO_API_KEY"), TelegramToken: os.Getenv("TELEGRAM_BOT_TOKEN"), OpenAIKey: os.Getenv("OPENAI_API_KEY"), OpenAIModel: optional("OPENAI_MODEL", "gpt-4.1-mini"), StateFile: optional("STATE_FILE", "run/state.json"), WebhookListen: os.Getenv("WEBHOOK_LISTEN"), WebhookSecret: os.Getenv("WEBHOOK_SECRET"), DessertGroups: list(optional("DESSERT_GROUPS", "Десерты,Десерты из кухни")), DessertProductIDs: list(os.Getenv("DESSERT_PRODUCT_IDS"))}
+	c := Config{BaseURL: os.Getenv("IIKO_BASE_URL"), AppID: os.Getenv("IIKO_APP_ID"), OrganizationID: os.Getenv("IIKO_ORGANIZATION_ID"), ClientSecret: os.Getenv("IIKO_CLIENT_SECRET"), APIKey: os.Getenv("IIKO_API_KEY"), TelegramToken: os.Getenv("TELEGRAM_BOT_TOKEN"), OpenAIKey: os.Getenv("OPENAI_API_KEY"), OpenAIModel: optional("OPENAI_MODEL", "gpt-4.1-mini"), StateFile: optional("STATE_FILE", "run/state.json"), WebhookListen: os.Getenv("WEBHOOK_LISTEN"), WebhookSecret: os.Getenv("WEBHOOK_SECRET"), DessertGroups: list(optional("DESSERT_GROUPS", "Десерты,Десерты из кухни")), DessertProductIDs: list(os.Getenv("DESSERT_PRODUCT_IDS")), DessertSalesCategories: list(optional("DESSERT_SALES_CATEGORIES", "Кондитерские десерты"))}
 	c.OpenAIVisionModel = optional("OPENAI_VISION_MODEL", c.OpenAIModel)
 
 	required := []struct{ name, value string }{{"IIKO_BASE_URL", c.BaseURL}, {"IIKO_APP_ID", c.AppID}, {"IIKO_ORGANIZATION_ID", c.OrganizationID}, {"IIKO_CLIENT_SECRET", c.ClientSecret}, {"IIKO_API_KEY", c.APIKey}, {"TELEGRAM_BOT_TOKEN", c.TelegramToken}, {"TELEGRAM_ALLOWED_USER_IDS", os.Getenv("TELEGRAM_ALLOWED_USER_IDS")}, {"TELEGRAM_REPORT_CHAT_ID", os.Getenv("TELEGRAM_REPORT_CHAT_ID")}, {"IIKO_TIMEZONE", os.Getenv("IIKO_TIMEZONE")}}

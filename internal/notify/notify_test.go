@@ -73,6 +73,23 @@ var _ = Describe("Automatic notification delivery", func() {
 		svc, err = notify.New(notify.Config{ChatID: 1, Location: time.UTC, PollInterval: time.Minute, DailyEnabled: true, DailyHour: 1, RecoveryDays: 1, OrganizationID: "org", WebhookSecret: strings.Repeat("s", 32)}, data, sent, store, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		Expect(err).NotTo(HaveOccurred())
 	})
+	When("the venue selects desserts by dish category", func() {
+		BeforeEach(func() {
+			data.dataset = &analytics.Dataset{CategoriesAvailable: true, Rows: []analytics.Row{
+				{Date: "2026-11-12", Group: "Завтраки", Category: "Кондитерские десерты", Name: "Пирог", Quantity: analytics.DecimalFromInt(1), Revenue: analytics.DecimalFromInt(250)},
+				{Date: "2026-11-12", Group: "Десерты", Category: "Закуски", Name: "Закуска", Quantity: analytics.DecimalFromInt(1), Revenue: analytics.DecimalFromInt(75)},
+			}}
+			var err error
+			svc, err = notify.New(notify.Config{ChatID: 1, Location: time.UTC, PollInterval: time.Minute, DailyEnabled: true, DailyHour: 1, OrganizationID: "org", DessertRules: analytics.DessertRules{SalesCategories: []string{"Кондитерские десерты"}, Groups: []string{"Десерты"}}}, data, sent, store, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			Expect(err).NotTo(HaveOccurred())
+		})
+		It("uses that category in the automatic daily dessert subtotal", func() {
+			Expect(svc.Tick(context.Background(), time.Date(2026, 11, 13, 2, 0, 0, 0, time.UTC))).To(Succeed())
+			Expect(sent.calls).To(Equal(1))
+			Expect(sent.texts[0]).To(ContainSubstring("Единицы: 1\nВыручка: 250.00 ₽"))
+		})
+	})
+
 	It("sends a notification once even when concurrent triggers compete", func() {
 		var wg sync.WaitGroup
 		errs := make(chan error, 10)

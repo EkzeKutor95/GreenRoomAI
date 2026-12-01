@@ -204,7 +204,7 @@ func run(logger *slog.Logger) (result error) {
 	if err != nil {
 		return err
 	}
-	rules := analytics.DessertRules{Groups: cfg.DessertGroups, ProductIDs: cfg.DessertProductIDs}
+	rules := analytics.DessertRules{Groups: cfg.DessertGroups, ProductIDs: cfg.DessertProductIDs, SalesCategories: cfg.DessertSalesCategories}
 	scheduler, err := notify.New(notify.Config{ChatID: cfg.ReportChatID, Location: cfg.Location, PollInterval: cfg.PollInterval, Delay: cfg.OLAPDelay, DailyEnabled: cfg.DailyReports, DailyHour: cfg.DailyHour, DessertRules: rules, OrganizationID: cfg.OrganizationID, WebhookSecret: cfg.WebhookSecret}, api, tg, store, logger)
 	if err != nil {
 		return err

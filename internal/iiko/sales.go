@@ -86,23 +86,27 @@ func (c *Client) Sales(ctx context.Context, p analytics.Period) (analytics.Datas
 			return analytics.Dataset{}, fmt.Errorf("aggregate %s: %w", field, ErrMissingColumns)
 		}
 	}
-	if !byName["OpenDate.Typed"].CanFilter {
-		return analytics.Dataset{}, fmt.Errorf("date filter: %w", ErrMissingColumns)
+	if err := validateSalesFilters(byName); err != nil {
+		return analytics.Dataset{}, err
 	}
 	// A field is used only when the live metadata explicitly exposes it with
 	// grouping capability. UniqOrderId is an aggregate count, never an order ID.
 	orderField := orderIdentifierColumn(columns)
 	productField := productIdentifierColumn(columns)
+	categoryAvailable := byName["DishCategory"].CanGroup
 	groups := []string{"OpenDate.Typed", "DishGroup", "DishName"}
+	if categoryAvailable {
+		groups = append(groups, "DishCategory")
+	}
 	if orderField != "" {
 		groups = append(groups, orderField)
 	}
 	if productField != "" {
 		groups = append(groups, productField)
 	}
-	dataset := analytics.Dataset{OrderIDsAvailable: orderField != "", Warnings: []string{"Выручка — DishDiscountSumInt из OLAP (после скидок); знаки сумм и количества сохранены. Правила исключения удалённых позиций и возвратов требуют сверки с iikoOffice."}}
+	dataset := analytics.Dataset{OrderIDsAvailable: orderField != "", CategoriesAvailable: categoryAvailable, Warnings: []string{"Выручка — DishDiscountSumInt из OLAP (после скидок); знаки сумм и количества сохранены. Удалённые заказы и позиции исключены; знаки возвратов сохранены."}}
 	if productField == "" {
-		dataset.Warnings = append(dataset.Warnings, "Идентификаторы товаров недоступны: десерты определяются по группам меню.")
+		dataset.Warnings = append(dataset.Warnings, "Идентификаторы товаров недоступны; отбор по ID требует поддержки идентификаторов в iiko.")
 	}
 	totalReceipts := 0
 	receiptsAvailable := byName["UniqOrderId"].CanAggregate
@@ -118,7 +122,7 @@ func (c *Client) Sales(ctx context.Context, p analytics.Period) (analytics.Datas
 		if err != nil {
 			return analytics.Dataset{}, err
 		}
-		rows, err := decodeRows(response.Data, chunk, orderField, productField)
+		rows, err := decodeRows(response.Data, chunk, orderField, productField, categoryAvailable)
 		if err != nil {
 			return analytics.Dataset{}, err
 		}
@@ -190,7 +194,7 @@ func calendarBoundary(t time.Time, loc *time.Location) bool {
 }
 func (c *Client) olap(ctx context.Context, p analytics.Period, groups, aggregates []string, stage string) (olapResponse, error) {
 	c.logOlapRequest(stage, p, groups, aggregates)
-	request := map[string]any{"reportType": "SALES", "aggregateFields": aggregates, "groupByRowFields": groups, "buildSummary": false, "filters": []any{map[string]any{"name": "OpenDate.Typed", "filterType": "DateRange", "periodType": "CUSTOM", "from": p.From.In(c.config.Location).Format("2006-01-02"), "to": p.To.In(c.config.Location).Format("2006-01-02"), "includeLow": true, "includeHigh": false}}}
+	request := map[string]any{"reportType": "SALES", "aggregateFields": aggregates, "groupByRowFields": groups, "buildSummary": false, "filters": c.salesFilters(p)}
 	var response olapResponse
 	policy := normalRequestPolicy()
 	policy.stage = stage
@@ -202,7 +206,7 @@ func (c *Client) olap(ctx context.Context, p analytics.Period, groups, aggregate
 	}
 	return response, nil
 }
-func decodeRows(data []map[string]json.RawMessage, p analytics.Period, orderField, productField string) ([]analytics.Row, error) {
+func decodeRows(data []map[string]json.RawMessage, p analytics.Period, orderField, productField string, categoryAvailable bool) ([]analytics.Row, error) {
 	rows := make([]analytics.Row, 0, len(data))
 	for _, raw := range data {
 		var row analytics.Row
@@ -217,6 +221,11 @@ func decodeRows(data []map[string]json.RawMessage, p analytics.Period, orderFiel
 		row.Date = date.Format("2006-01-02")
 		if row.Group, err = stringField(raw, "DishGroup", false); err != nil {
 			return nil, err
+		}
+		if categoryAvailable {
+			if row.Category, err = stringField(raw, "DishCategory", false); err != nil {
+				return nil, err
+			}
 		}
 		if row.Name, err = stringField(raw, "DishName", true); err != nil {
 			return nil, err
@@ -314,4 +323,23 @@ func productIdentifierColumn(columns []Column) string {
 		}
 	}
 	return ""
+}
+
+func validateSalesFilters(columns map[string]Column) error {
+	for _, name := range []string{"OpenDate.Typed", "OrderDeleted", "DeletedWithWriteoff"} {
+		if !columns[name].CanFilter {
+			return fmt.Errorf("sales filter %s: %w", name, ErrMissingColumns)
+		}
+	}
+	return nil
+}
+
+func (c *Client) salesFilters(period analytics.Period) []any {
+	// NOT_DELETED values and their effect were verified against live SALES data.
+	// Apply the same population to items, receipt totals and workforce reports.
+	return []any{
+		map[string]any{"name": "OpenDate.Typed", "filterType": "DateRange", "periodType": "CUSTOM", "from": period.From.In(c.config.Location).Format("2006-01-02"), "to": period.To.In(c.config.Location).Format("2006-01-02"), "includeLow": true, "includeHigh": false},
+		map[string]any{"name": "OrderDeleted", "filterType": "IncludeValues", "values": []string{"NOT_DELETED"}},
+		map[string]any{"name": "DeletedWithWriteoff", "filterType": "IncludeValues", "values": []string{"NOT_DELETED"}},
+	}
 }

@@ -56,8 +56,8 @@ func (c *Client) DiagnoseSales(ctx context.Context, period analytics.Period) ([]
 			return nil, fmt.Errorf("diagnostic group %s: %w", name, ErrMissingColumns)
 		}
 	}
-	if !fields["OpenDate.Typed"].CanFilter {
-		return nil, ErrMissingColumns
+	if err := validateSalesFilters(fields); err != nil {
+		return nil, err
 	}
 	queries := []diagnosticQuery{
 		{stage: "baseline", groups: []string{"OpenDate.Typed"}, aggregates: []string{"UniqOrderId", "DishDiscountSumInt"}},
@@ -78,6 +78,9 @@ func (c *Client) DiagnoseSales(ctx context.Context, period analytics.Period) ([]
 	queries = append(queries, diagnosticQuery{stage: "receipt_aggregate", groups: []string{}, aggregates: []string{"UniqOrderId"}})
 	// Preserve the exact production grouping order for the final comparison.
 	productionGroups := []string{"OpenDate.Typed", "DishGroup", "DishName"}
+	if fields["DishCategory"].CanGroup {
+		productionGroups = append(productionGroups, "DishCategory")
+	}
 	if orderField != "" {
 		productionGroups = append(productionGroups, orderField)
 	}
@@ -105,8 +108,7 @@ func (c *Client) diagnosticProbe(ctx context.Context, period analytics.Period, q
 	filter := map[string]any{"name": "OpenDate.Typed", "filterType": "DateRange", "periodType": "CUSTOM", "from": period.From.Format("2006-01-02"), "to": period.To.Format("2006-01-02")}
 	request := map[string]any{"reportType": "SALES", "aggregateFields": query.aggregates, "groupByRowFields": query.groups, "filters": []any{filter}}
 	if query.applicationOptions {
-		filter["includeLow"] = true
-		filter["includeHigh"] = false
+		request["filters"] = c.salesFilters(period)
 		request["buildSummary"] = false
 	}
 	c.logOlapRequest(query.stage, period, query.groups, query.aggregates)

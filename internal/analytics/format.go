@@ -88,11 +88,11 @@ func CSV(report Report) ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteString("\ufeff")
 	writer := csv.NewWriter(&b)
-	if err := writer.Write([]string{"Дата", "Группа", "Позиция", "ID товара", "ID заказа", "Количество", "Выручка после скидок"}); err != nil {
+	if err := writer.Write([]string{"Дата", "Группа", "Позиция", "ID товара", "ID заказа", "Количество", "Выручка после скидок", "Категория"}); err != nil {
 		return nil, fmt.Errorf("write CSV header: %w", err)
 	}
 	for _, row := range report.Rows {
-		if err := writer.Write([]string{safeCell(row.Date), safeCell(row.Group), safeCell(row.Name), safeCell(row.ProductID), safeCell(row.OrderID), row.Quantity.String(), row.Revenue.String()}); err != nil {
+		if err := writer.Write([]string{safeCell(row.Date), safeCell(row.Group), safeCell(row.Name), safeCell(row.ProductID), safeCell(row.OrderID), row.Quantity.String(), row.Revenue.String(), safeCell(row.Category)}); err != nil {
 			return nil, fmt.Errorf("write CSV row: %w", err)
 		}
 	}

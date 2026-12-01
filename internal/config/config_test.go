@@ -159,3 +159,32 @@ func TestLegacyRecoverySettingDoesNotEnableMultiDayReports(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDessertSalesCategoryConfiguration(t *testing.T) {
+	for _, scenario := range []struct {
+		name, value string
+		unset       bool
+		want        []string
+	}{
+		{name: "default category matches the venue report", unset: true, want: []string{"Кондитерские десерты"}},
+		{name: "explicit categories", value: "Десерты, Торты", want: []string{"Десерты", "Торты"}},
+		{name: "explicit empty selects legacy group mode", value: "", want: nil},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			validEnvironment(t)
+			t.Setenv("DESSERT_SALES_CATEGORIES", scenario.value)
+			if scenario.unset {
+				if err := os.Unsetenv("DESSERT_SALES_CATEGORIES"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Join(cfg.DessertSalesCategories, "|") != strings.Join(scenario.want, "|") {
+				t.Fatalf("unexpected category selection: %v", cfg.DessertSalesCategories)
+			}
+		})
+	}
+}

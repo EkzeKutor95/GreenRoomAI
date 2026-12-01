@@ -126,7 +126,7 @@ func dessertText(r analytics.Report) string {
 	if r.DessertShare != nil {
 		share = r.DessertShare.Fixed(2) + "%"
 	}
-	return fmt.Sprintf("Десерты · %s — %s\nВсего чеков: %s\nЧеков с десертами: %s\nЧеков без десертов: %s\nДоля чеков с десертами: %s\nПродано десертов: %s\nВыручка от десертов: %s ₽", r.Period.From.Format("02.01.2006"), r.Period.To.AddDate(0, 0, -1).Format("02.01.2006"), receipts, with, without, share, r.DessertQuantity.String(), r.DessertRevenue.Fixed(2))
+	return fmt.Sprintf("Десерты · %s — %s\nВсего чеков: %s\nЧеков с десертами: %s\nЧеков без десертов: %s\nДоля чеков с десертами: %s\nПродано десертов: %s\nВыручка от десертов: %s ₽ (со скидками)", r.Period.From.Format("02.01.2006"), r.Period.To.AddDate(0, 0, -1).Format("02.01.2006"), receipts, with, without, share, r.DessertQuantity.String(), r.DessertRevenue.Fixed(2))
 }
 func (b *Bot) comparisonMenu(ctx context.Context, id int64) error {
 	return b.messenger.Send(ctx, id, "Сравните периоды. Процент при нулевой базе показывается как недоступный.", telegram.Keyboard{

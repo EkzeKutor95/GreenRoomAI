@@ -80,8 +80,8 @@ func (c *Client) Workforce(ctx context.Context, period analytics.Period) (Workfo
 			return WorkforceReport{}, fmt.Errorf("workforce grouping %s: %w", name, ErrMissingColumns)
 		}
 	}
-	if !byName["OpenDate.Typed"].CanFilter {
-		return WorkforceReport{}, ErrMissingColumns
+	if err := validateSalesFilters(byName); err != nil {
+		return WorkforceReport{}, err
 	}
 	for _, name := range []string{"DishAmountInt", "DishDiscountSumInt", "UniqOrderId"} {
 		if !byName[name].CanAggregate {
@@ -120,7 +120,7 @@ func (c *Client) Workforce(ctx context.Context, period analytics.Period) (Workfo
 		"Источник: OLAP, роль Cashier (кассир чека). Это сотрудники с продажами за выбранный период, а не полный кадровый справочник.",
 		"Суммы кассовых смен ограничены выбранными операционными днями OpenDate.Typed; смена может продолжаться за пределами периода.",
 		"Время первого открытия и последнего закрытия заказа не является временем открытия или закрытия кассовой либо личной смены.",
-		"Суммы и дробные количества OLAP сохранены со знаком; правила возвратов и удалений требуют сверки с iikoOffice.",
+		"Удалённые заказы и позиции исключены; суммы и количества возвратов сохранены со знаком.",
 	}}
 	for _, employee := range acc.employees {
 		report.Employees = append(report.Employees, employee)

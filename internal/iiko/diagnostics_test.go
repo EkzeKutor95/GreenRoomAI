@@ -52,6 +52,42 @@ var _ = Describe("Safe OLAP diagnosis", func() {
 		client, err = iiko.New(iiko.Config{BaseURL: server.URL, AppID: "app", OrganizationID: "org", ClientSecret: "super-secret", APIKey: "secret-api-key", Location: loc}, server.Client(), slog.New(slog.NewTextHandler(&log, nil)))
 		Expect(err).NotTo(HaveOccurred())
 	})
+
+	When("the server exposes dish categories", func() {
+		It("includes the category and actual sales filters in the application diagnostic request", func() {
+			handler = func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/reporting/v1/olap/columns/get" {
+					payload, err := os.ReadFile("testdata/columns.json")
+					Expect(err).NotTo(HaveOccurred())
+					var columns []iiko.Column
+					Expect(json.Unmarshal(payload, &columns)).To(Succeed())
+					columns = append(columns, iiko.Column{Name: "DishCategory", CanGroup: true})
+					writeJSON(w, columns)
+					return
+				}
+				if r.URL.Path == "/api/reporting/v1/olap/get" {
+					var request map[string]json.RawMessage
+					Expect(json.NewDecoder(r.Body).Decode(&request)).To(Succeed())
+					var fields []string
+					Expect(json.Unmarshal(request["groupByRowFields"], &fields)).To(Succeed())
+					for _, name := range fields {
+						if name == "DishCategory" {
+							var filters []any
+							Expect(json.Unmarshal(request["filters"], &filters)).To(Succeed())
+							Expect(filters).To(HaveLen(3))
+						}
+					}
+					writeJSON(w, map[string]any{"data": []any{}})
+					return
+				}
+				normal(w, r)
+			}
+			probes, err := client.DiagnoseSales(context.Background(), period)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(probes[len(probes)-2].Stage).To(Equal("application_detail"))
+			Expect(probes[len(probes)-2].GroupFields).To(ContainElement("DishCategory"))
+		})
+	})
 	When("the baseline request fails", func() {
 		It("performs one heavy request and stops without exposing body secrets", func() {
 			handler = func(w http.ResponseWriter, r *http.Request) {

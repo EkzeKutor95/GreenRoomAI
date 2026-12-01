@@ -7,16 +7,23 @@ import (
 )
 
 type Row struct {
-	Date, Group, Name, ProductID, OrderID string
-	Quantity, Revenue                     Decimal
+	Date, Group, Category, Name, ProductID, OrderID string
+	Quantity, Revenue                               Decimal
 }
 type Dataset struct {
-	Rows              []Row
-	ReceiptCount      *int
-	OrderIDsAvailable bool
-	Warnings          []string
+	Rows                []Row
+	ReceiptCount        *int
+	OrderIDsAvailable   bool
+	CategoriesAvailable bool
+	Warnings            []string
 }
-type DessertRules struct{ Groups, ProductIDs []string }
+
+type DessertRules struct {
+	Groups, ProductIDs []string
+	// SalesCategories selects categories instead of menu groups for sales.
+	// Stock reports still use Groups because their source has no dish category.
+	SalesCategories []string
+}
 type Entry struct {
 	ID, Name, Group   string
 	Quantity, Revenue Decimal
@@ -43,8 +50,14 @@ func Aggregate(period Period, dataset Dataset, rules DessertRules) (Report, erro
 	if dataset.ReceiptCount != nil && *dataset.ReceiptCount < 0 {
 		return Report{}, fmt.Errorf("negative receipt count: %w", ErrInvalidDataset)
 	}
+	if len(rules.SalesCategories) > 0 && !dataset.CategoriesAvailable {
+		return Report{}, fmt.Errorf("configured dessert sales categories require dish categories in sales data: %w", ErrInvalidDataset)
+	}
 	report := Report{Period: period, Rows: append([]Row(nil), dataset.Rows...), Warnings: append([]string(nil), dataset.Warnings...)}
-	groups, products := stringSet(rules.Groups), stringSet(rules.ProductIDs)
+	selectedLabels, products := stringSet(rules.Groups), stringSet(rules.ProductIDs)
+	if len(rules.SalesCategories) > 0 {
+		selectedLabels = stringSet(rules.SalesCategories)
+	}
 	items, menuGroups, days := map[string]Entry{}, map[string]Entry{}, map[string]Entry{}
 	orders := map[string]struct{}{}
 	dessertOrders := map[string]Decimal{}
@@ -84,7 +97,11 @@ func Aggregate(period Period, dataset Dataset, rules DessertRules) (Report, erro
 			}
 			orders[row.OrderID] = struct{}{}
 		}
-		if matchesDessert(row.ProductID, []string{row.Group}, groups, products) {
+		classification := row.Group
+		if len(rules.SalesCategories) > 0 {
+			classification = row.Category
+		}
+		if matchesDessert(row.ProductID, []string{classification}, selectedLabels, products) {
 			report.DessertQuantity = report.DessertQuantity.Add(row.Quantity)
 			report.DessertRevenue = report.DessertRevenue.Add(row.Revenue)
 			if dataset.OrderIDsAvailable {
@@ -175,16 +192,16 @@ func entries(values map[string]Entry) []Entry {
 	return result
 }
 
-// matchesDessert uses exact identifiers and group names. Stock rows may expose
-// several hierarchy levels; sales preserve their existing single-group match.
-func matchesDessert(productID string, productGroups []string, groups, products map[string]struct{}) bool {
+// matchesDessert uses exact identifiers and classification labels. Stock rows may expose
+// several hierarchy levels; sales pass the explicitly selected group or category.
+func matchesDessert(productID string, labels []string, selectedLabels, products map[string]struct{}) bool {
 	if productID != "" {
 		if _, ok := products[productID]; ok {
 			return true
 		}
 	}
-	for _, group := range productGroups {
-		if _, ok := groups[group]; ok {
+	for _, label := range labels {
+		if _, ok := selectedLabels[label]; ok {
 			return true
 		}
 	}

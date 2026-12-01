@@ -4,5 +4,7 @@
  {"name":"DishName","displayName":"Блюдо","type":"STRING","canGroup":true,"canFilter":true,"canAggregate":false},
  {"name":"DishAmountInt","displayName":"Количество","type":"AMOUNT","canGroup":false,"canFilter":true,"canAggregate":true},
  {"name":"DishDiscountSumInt","displayName":"Сумма со скидкой","type":"MONEY","canGroup":false,"canFilter":true,"canAggregate":true},
- {"name":"UniqOrderId","displayName":"Уникальные заказы","type":"INTEGER","canGroup":false,"canFilter":false,"canAggregate":true}
+ {"name":"UniqOrderId","displayName":"Уникальные заказы","type":"INTEGER","canGroup":false,"canFilter":false,"canAggregate":true},
+ {"name":"OrderDeleted","displayName":"Заказ удален","type":"ENUM","canGroup":true,"canFilter":true},
+ {"name":"DeletedWithWriteoff","displayName":"Блюдо удалено","type":"ENUM","canGroup":true,"canFilter":true}
 ]
